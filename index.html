@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consola en Tiempo Real - Hostal Doña Aurora</title>
+    
+    <!-- LIBRERÍAS DE FIREBASE (Para conexión en tiempo real) -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        :root {
+            --primary: #16a085;
+            --primary-dark: #117a65;
+            --bg-main: #f4f6f9;
+            --dark: #2c3e50;
+            --libre: #2ecc71;
+            --ocupado: #e74c3c;
+            --limpieza: #f1c40f;
+            --otro: #9b59b6;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #e0f2f1 0%, #f4f6f9 100%);
+            background-attachment: fixed;
+            color: #333;
+            margin: 0;
+            padding: 15px;
+        }
+
+        header {
+            background-color: rgba(255, 255, 255, 0.95);
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.06);
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .header-identidad { display: flex; align-items: center; gap: 12px; }
+        .hostal-logo { width: 50px; height: 50px; object-fit: contain; border-radius: 8px; background: #f8f9fa; }
+        header h1 { color: var(--dark); margin: 0; font-size: 1.4rem; font-weight: 800; }
+        header h2 { color: var(--primary); margin: 0; font-size: 0.85rem; text-transform: uppercase; }
+
+        .zona-botones-header { display: flex; gap: 8px; width: 100%; }
+        @media (min-width: 600px) { .zona-botones-header { width: auto; } }
+
+        .btn-header {
+            border: none; padding: 10px 14px; border-radius: 8px; font-weight: bold; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 0.85rem; transition: background 0.2s; width: 100%;
+        }
+        .btn-status { background-color: #2c3e50; color: white; cursor: default; }
+
+        .dashboard-container { max-width: 1500px; margin: 0 auto; display: grid; grid-template-columns: 1fr; gap: 20px; }
+        @media (min-width: 1024px) { .dashboard-container { grid-template-columns: 340px 1fr; } }
+
+        /* --- MENÚ DE RESERVACIÓN --- */
+        .menu-reservacion {
+            background-color: rgba(255, 255, 255, 0.96); padding: 20px; border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05); height: fit-content; position: sticky; top: 15px;
+        }
+        .menu-reservacion h3 { margin-top: 0; color: var(--dark); border-bottom: 2px solid #f1f2f6; padding-bottom: 10px; font-size: 1.1rem; }
+
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-weight: 600; font-size: 0.8rem; margin-bottom: 4px; color: #555; }
+        .form-group input, .form-group select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; font-size: 0.9rem; }
+
+        .form-row { display: flex; gap: 10px; }
+        .form-row .form-group { flex: 1; margin-bottom: 0; }
+        .box-total { background-color: #f8f9fa; border: 2px dashed var(--primary); padding: 10px; border-radius: 8px; text-align: center; margin-top: 10px; }
+        .box-total h4 { margin: 0; font-size: 1.25rem; color: var(--primary-dark); }
+
+        .btn-accion { width: 100%; padding: 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 0.9rem; margin-top: 8px; }
+        .btn-save { background-color: var(--primary); color: white; }
+        .btn-print { background-color: #f39c12; color: white; display: none; }
+        .btn-cancel { background-color: #e2e8f0; color: #4a5568; }
+
+        /* MINIATURA INE */
+        .preview-ine-container { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+        .preview-ine-menu { width: 80px; height: 80px; object-fit: cover; border-radius: 6px; border: 1px solid #ddd; display: none; }
+
+        /* --- CUADRÍCULA --- */
+        .vista-general { display: flex; flex-direction: column; gap: 20px; }
+        .resumen-global { display: flex; gap: 8px; flex-wrap: wrap; background: white; padding: 10px; border-radius: 12px; justify-content: space-around; }
+        .contador { padding: 6px 12px; border-radius: 20px; font-weight: bold; font-size: 0.75rem; }
+        .bg-libre { background-color: #e8f5e9; color: #27ae60; border: 1px solid var(--libre); }
+        .bg-ocupado { background-color: #ffebee; color: #c0392b; border: 1px solid var(--ocupado); }
+        .bg-limpieza { background-color: #fffde7; color: #b78a00; border: 1px solid var(--limpieza); }
+        .bg-otro { background-color: #f3e5f5; color: #8e44ad; border: 1px solid var(--otro); }
+
+        .contenedor-bloque { background: rgba(255, 255, 255, 0.95); padding: 15px; border-radius: 12px; }
+        .titulo-bloque { font-size: 1.1rem; color: var(--dark); margin: 0 0 12px 0; border-bottom: 2px solid #f1f2f6; padding-bottom: 6px; font-weight: bold; }
+        .grid-habitaciones { display: grid; grid-template-columns: repeat(auto-fill, minmax(85px, 1fr)); gap: 10px; }
+
+        .hab-mini-card { background: #fff; border-radius: 8px; padding: 12px 4px; text-align: center; cursor: pointer; border-left: 5px solid #ccc; font-size: 0.9rem; }
+        .hab-mini-card.seleccionada { box-shadow: 0 0 0 3px var(--primary); }
+        .hab-mini-num { font-weight: 700; }
+        .hab-mini-huesped { font-size: 0.7rem; color: #666; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .est-libre { border-left-color: var(--libre); background-color: #f4fbf7; }
+        .est-ocupado { border-left-color: var(--ocupado); background-color: #fff5f5; }
+        .est-limpieza { border-left-color: var(--limpieza); background-color: #fffdf0; }
+        .est-otro { border-left-color: var(--otro); background-color: #faf4fc; }
+
+        .diario-seccion { background: white; padding: 15px; border-radius: 12px; }
+        .tabla-wrapper { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+        th, td { padding: 8px; border-bottom: 1px solid #f1f2f6; }
+
+        #ticket-impresion-area { display: none; }
+
+        @media print {
+            body * { display: none !important; }
+            #ticket-impresion-area, #ticket-impresion-area * { display: block !important; }
+            #ticket-impresion-area { position: absolute; left: 0; top: 0; width: 100%; max-width: 260px; font-family: monospace; font-size: 12px; }
+            .ticket-centrado { text-align: center; }
+            .ticket-linea { border-bottom: 1px dashed #000; margin: 8px 0; }
+            .ticket-totales { font-size: 14px; font-weight: bold; text-align: right; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="header-identidad">
+            <img class="hostal-logo" src="logo.png" alt="Logo" onerror="this.style.display='none'">
+            <div class="header-titulos">
+                <h1>Hostal Doña Aurora</h1>
+                <h2>Consola de Recepción NUBE</h2>
+            </div>
+        </div>
+        <div class="zona-botones-header">
+            <button class="btn-header btn-status" id="db-status-btn">🟢 Conectado a la Nube</button>
+        </div>
+    </header>
+
+    <div class="dashboard-container">
+        
+        <!-- CONTROL CENTRALIZADO -->
+        <aside class="menu-reservacion">
+            <h3 id="menu-titulo">Seleccione Habitación</h3>
+            <div id="form-alimentador" style="display: none;">
+                <input type="hidden" id="form-numero">
+
+                <div class="form-group">
+                    <label for="form-estado">Estado de Habitación</label>
+                    <select id="form-estado">
+                        <option value="libre">Libre (Disponible)</option>
+                        <option value="ocupado">Ocupado (Rentado)</option>
+                        <option value="limpieza">Limpieza</option>
+                        <option value="otro">Otro uso</option>
+                    </select>
+                </div>
+
+                <div class="form-group" id="grupo-remision" style="display: none;">
+                    <label for="form-remision">No. Remisión / Folio</label>
+                    <input type="text" id="form-remision" placeholder="Ej. REM-1024">
+                </div>
+
+                <div class="form-group" id="grupo-precio-sencilla" style="display: none;">
+                    <label for="form-precio-select">Precio Hab. Sencilla</label>
+                    <select id="form-precio-select">
+                        <option value="330">$330</option>
+                        <option value="440">$440</option>
+                        <option value="600">$600</option>
+                    </select>
+                </div>
+
+                <div class="form-group" id="grupo-precio-completa" style="display: none;">
+                    <label for="form-precio-input">Precio Hab. Completa ($)</label>
+                    <input type="number" id="form-precio-input" placeholder="Ej. 500">
+                </div>
+
+                <div class="form-group" id="grupo-otro-uso" style="display: none;">
+                    <label for="form-uso-detalle">Especificar Uso Alterno</label>
+                    <input type="text" id="form-uso-detalle" placeholder="Ej. Mantenimiento, Cortesía">
+                </div>
+
+                <div id="campos-cliente" style="display: none;">
+                    <div class="form-group">
+                        <label for="form-nombre">Nombre del Huésped</label>
+                        <input type="text" id="form-nombre" placeholder="Nombre completo">
+                    </div>
+
+                    <div class="form-row" id="fila-tiempos" style="margin-bottom: 12px;">
+                        <div class="form-group">
+                            <label for="form-fecha-inicio">Fecha Entrada</label>
+                            <input type="date" id="form-fecha-inicio">
+                        </div>
+                        <div class="form-group">
+                            <label for="form-hora-entrada">Hora Entrada</label>
+                            <input type="time" id="form-hora-entrada">
+                        </div>
+                    </div>
+
+                    <div class="form-row" id="fila-salida" style="margin-bottom: 12px;">
+                        <div class="form-group">
+                            <label for="form-fecha-salida">Fecha Salida</label>
+                            <input type="date" id="form-fecha-salida">
+                        </div>
+                    </div>
+
+                    <div class="form-group" id="grupo-cargos">
+                        <label for="form-cargos">Cargos Extras ($)</label>
+                        <input type="number" id="form-cargos" value="0">
+                    </div>
+
+                    <div class="box-total" id="bloque-total-calculado">
+                        <p>Noches: <span id="lbl-noches">0</span></p>
+                        <h4>Total: $<span id="lbl-total-calculado">0</span></h4>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 12px;">
+                        <label for="form-ine">Fotografía de INE</label>
+                        <input type="file" id="form-ine" accept="image/*">
+                        <div class="preview-ine-container">
+                            <img id="menu-img-preview" class="preview-ine-menu" alt="Miniatura INE">
+                        </div>
+                    </div>
+                </div>
+
+                <button class="btn-accion btn-save" onclick="guardarDatosMenu()">Actualizar Habitación</button>
+                <button class="btn-accion btn-print" id="btn-imprimir-ticket" onclick="ejecutarImpresionTicket()">🖨️ Imprimir Ticket</button>
+                <button class="btn-accion btn-cancel" onclick="limpiarSeleccionMenu()">Cancelar</button>
+            </div>
+            <p id="indicador-vacio" style="color: #718096; font-size: 0.85rem; text-align: center; font-style: italic;">
+                Toca una habitación para operar.
+            </p>
+        </aside>
+
+        <!-- DASHBOARD -->
+        <main class="vista-general">
+            <div class="resumen-global">
+                <div class="contador bg-libre">Libres: <span id="c-libre">0</span></div>
+                <div class="contador bg-ocupado">Ocupadas: <span id="c-ocupado">0</span></div>
+                <div class="contador bg-limpieza">Limpieza: <span id="c-limpieza">0</span></div>
+                <div class="contador bg-otro">Otros: <span id="c-otro">0</span></div>
+            </div>
+
+            <section class="contenedor-bloque">
+                <div class="titulo-bloque">🛏️ Habitaciones Sencillas</div>
+                <div class="grid-habitaciones" id="grid-sencillas"></div>
+            </section>
+
+            <section class="contenedor-bloque">
+                <div class="titulo-bloque">👑 Habitaciones Completas</div>
+                <div class="grid-habitaciones" id="grid-completas"></div>
+            </section>
+
+            <section class="diario-seccion">
+                <div class="diario-header" style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                    <h4 style="margin:0;">📖 Bitácora Diario</h4>
+                    <input type="date" id="diario-filtro-fecha" style="padding:4px;">
+                </div>
+                <div class="tabla-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Remisión</th>
+                                <th>Hab.</th>
+                                <th>Detalle / Uso</th>
+                                <th>Monto</th>
+                            </tr>
+                        </thead>
+                        <tbody id="diario-tabla-body"></tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div id="ticket-impresion-area"></div>
+
+    <script>
+        // ==========================================
+        // 🔴 REPLAZA ESTO CON TUS DATOS DE FIREBASE
+        // ==========================================
+        const firebaseConfig = {
+             apiKey: "AIzaSyBluMS3WpPCjjf5Gr54W1ChcWopCy4o_c0",
+  authDomain: "registro-hostal.firebaseapp.com",
+  databaseURL: "https://registro-hostal-default-rtdb.firebaseio.com",
+  projectId: "registro-hostal",
+  storageBucket: "registro-hostal.firebasestorage.app",
+  messagingSenderId: "324091398794",
+  appId: "1:324091398794:web:9d0e1f72d402542d613b73",
+  measurementId: "G-SYYMZ4N2X9"
+        };
+        
+        // Inicializar Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let base64IneCargado = "";
+        const hoyIsoStr = new Date().toISOString().split('T')[0];
+        document.getElementById('diario-filtro-fecha').value = hoyIsoStr;
+
+        const sencillasNum = [107,108,109,110,111,112,113,114,115,116,117,211,212,213,214,215,216,217,218,219,220,311,312,313,314,315,316,317,318,319,320];
+        const completasNum = [118,122,123,124,221,222,223,224,225,226,227,228,229,230,231,321,322,323,324,325,326,327,328,329,330];
+
+        let habitaciones = [];
+        let diarioReservas = [];
+
+        // ESCUCHA EN TIEMPO REAL: Habitaciones
+        db.ref('habitaciones').on('value', (snapshot) => {
+            const data = snapshot.val();
+            if (data) {
+                habitaciones = data;
+            } else {
+                // Si la base de datos en la nube está vacía, la inicializa por primera vez
+                habitaciones = [];
+                sencillasNum.forEach(n => habitaciones.push({ numero: n, tipo: 'Sencilla', estado: 'libre', costo: 330, remision: '', huesped: '', fechaEntrada: '', horaEntrada: '', fechaSalida: '', cargosExtras: 0, totalPagar: 0, usoDetalle: '', ine: '' }));
+                completasNum.forEach(n => habitaciones.push({ numero: n, tipo: 'Completa', estado: 'libre', costo: 450, remision: '', huesped: '', fechaEntrada: '', horaEntrada: '', fechaSalida: '', cargosExtras: 0, totalPagar: 0, usoDetalle: '', ine: '' }));
+                db.ref('habitaciones').set(habitaciones);
+            }
+            construirTableros();
+        });
+
+        // ESCUCHA EN TIEMPO REAL: Diario/Bitácora
+        db.ref('diario').on('value', (snapshot) => {
+            const data = snapshot.val();
+            diarioReservas = data ? Object.values(data) : [];
+            renderizarLibroDiario();
+        });
+
+        // Manejador de interfaz de cambios de estado
+        document.getElementById('form-estado').addEventListener('change', (e) => {
+            const est = e.target.value;
+            const num = parseInt(document.getElementById('form-numero').value);
+            if(!num) return;
+            const hab = habitaciones.find(h => h.numero === num);
+
+            document.getElementById('campos-cliente').style.display = (est === 'ocupado' || est === 'otro') ? 'block' : 'none';
+            document.getElementById('grupo-remision').style.display = est === 'ocupado' ? 'block' : 'none';
+            document.getElementById('btn-imprimir-ticket').style.display = est === 'ocupado' ? 'block' : 'none';
+            document.getElementById('grupo-otro-uso').style.display = est === 'otro' ? 'block' : 'none';
+            
+            if (est === 'otro') {
+                document.getElementById('grupo-precio-sencilla').style.display = 'none';
+                document.getElementById('grupo-precio-completa').style.display = 'none';
+                document.getElementById('fila-tiempos').style.display = 'none';
+                document.getElementById('fila-salida').style.display = 'none';
+                document.getElementById('grupo-cargos').style.display = 'none';
+                document.getElementById('bloque-total-calculado').style.display = 'none';
+            } else {
+                document.getElementById('fila-tiempos').style.display = 'flex';
+                document.getElementById('fila-salida').style.display = 'flex';
+                document.getElementById('grupo-cargos').style.display = 'block';
+                document.getElementById('bloque-total-calculado').style.display = 'block';
+
+                if (est === 'ocupado' || est === 'libre') {
+                    if (hab.tipo === 'Sencilla') {
+                        document.getElementById('grupo-precio-sencilla').style.display = 'block';
+                        document.getElementById('grupo-precio-completa').style.display = 'none';
+                    } else {
+                        document.getElementById('grupo-precio-sencilla').style.display = 'none';
+                        document.getElementById('grupo-precio-completa').style.display = 'block';
+                    }
+                } else {
+                    document.getElementById('grupo-precio-sencilla').style.display = 'none';
+                    document.getElementById('grupo-precio-completa').style.display = 'none';
+                }
+            }
+            calcularTotalesEstadia();
+        });
+
+        document.getElementById('form-precio-select').addEventListener('change', calcularTotalesEstadia);
+        document.getElementById('form-precio-input').addEventListener('input', calcularTotalesEstadia);
+        document.getElementById('form-fecha-inicio').addEventListener('change', calcularTotalesEstadia);
+        document.getElementById('form-fecha-salida').addEventListener('change', calcularTotalesEstadia);
+        document.getElementById('form-cargos').addEventListener('input', calcularTotalesEstadia);
+
+        function calcularTotalesEstadia() {
+            const est = document.getElementById('form-estado').value;
+            if(est === 'otro') return; 
+
+            const fInicio = document.getElementById('form-fecha-inicio').value;
+            const fSalida = document.getElementById('form-fecha-salida').value;
+            const cargos = parseFloat(document.getElementById('form-cargos').value) || 0;
+            const num = parseInt(document.getElementById('form-numero').value);
+            if(!num) return;
+            const hab = habitaciones.find(h => h.numero === num);
+
+            let precioBase = hab.tipo === 'Sencilla' ? parseFloat(document.getElementById('form-precio-select').value) : parseFloat(document.getElementById('form-precio-input').value) || 0;
+            let noches = 0;
+            if (fInicio && fSalida) {
+                const de = new Date(fInicio + 'T00:00:00');
+                const hasta = new Date(fSalida + 'T00:00:00');
+                noches = Math.ceil((hasta - de) / (1000 * 60 * 60 * 24));
+                if (noches < 0) noches = 0;
+            }
+            document.getElementById('lbl-noches').textContent = noches;
+            document.getElementById('lbl-total-calculado').textContent = (precioBase * noches) + cargos;
+        }
+
+        document.getElementById('form-ine').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    base64IneCargado = event.target.result;
+                    const previewImg = document.getElementById('menu-img-preview');
+                    previewImg.src = base64IneCargado;
+                    previewImg.style.display = 'block';
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        function construirTableros() {
+            const gSencillas = document.getElementById('grid-sencillas');
+            const gCompletas = document.getElementById('grid-completas');
+            gSencillas.innerHTML = ''; gCompletas.innerHTML = '';
+            let contadores = { libre: 0, ocupado: 0, limpieza: 0, otro: 0 };
+            
+            habitaciones.sort((a,b) => a.numero - b.numero).forEach(hab => {
+                contadores[hab.estado]++;
+                const card = document.createElement('div');
+                card.classList.add('hab-mini-card', `est-${hab.estado}`);
+                card.setAttribute('id', `card-hab-${hab.numero}`);
+
+                const numElement = document.createElement('div');
+                numElement.classList.add('hab-mini-num');
+                numElement.textContent = hab.numero;
+
+                const infoElement = document.createElement('div');
+                infoElement.classList.add('hab-mini-huesped');
+                
+                if (hab.estado === 'ocupado') {
+                    infoElement.textContent = hab.huesped || "Ocupado";
+                } else if (hab.estado === 'otro') {
+                    infoElement.textContent = hab.usoDetalle || "OTRO";
+                } else {
+                    infoElement.textContent = hab.estado.toUpperCase();
+                }
+
+                card.appendChild(numElement);
+                card.appendChild(infoElement);
+                card.addEventListener('click', () => {
+                    cargarHabitacionEnMenu(hab.numero);
+                    document.querySelector('.menu-reservacion').scrollIntoView({ behavior: 'smooth' });
+                });
+
+                if (hab.tipo === 'Sencilla') gSencillas.appendChild(card);
+                else gCompletas.appendChild(card);
+            });
+
+            document.getElementById('c-libre').textContent = contadores.libre;
+            document.getElementById('c-ocupado').textContent = contadores.ocupado;
+            document.getElementById('c-limpieza').textContent = contadores.limpieza;
+            document.getElementById('c-otro').textContent = contadores.otro;
+        }
+
+        window.cargarHabitacionEnMenu = function(numero) {
+            document.querySelectorAll('.hab-mini-card').forEach(c => c.classList.remove('seleccionada'));
+            document.getElementById(`card-hab-${numero}`)?.classList.add('seleccionada');
+
+            const hab = habitaciones.find(h => h.numero === numero);
+            base64IneCargado = hab.ine || "";
+
+            document.getElementById('indicador-vacio').style.display = 'none';
+            document.getElementById('form-alimentador').style.display = 'block';
+            document.getElementById('menu-titulo').textContent = `Habitación ${hab.numero}`;
+            document.getElementById('form-numero').value = hab.numero;
+            document.getElementById('form-estado').value = hab.estado;
+            document.getElementById('form-nombre').value = hab.huesped || "";
+            document.getElementById('form-uso-detalle').value = hab.usoDetalle || "";
+            document.getElementById('form-cargos').value = hab.cargosExtras || 0;
+            document.getElementById('form-remision').value = hab.remision || "";
+
+            const previewImg = document.getElementById('menu-img-preview');
+            if (base64IneCargado) {
+                previewImg.src = base64IneCargado;
+                previewImg.style.display = 'block';
+            } else {
+                previewImg.src = '';
+                previewImg.style.display = 'none';
+            }
+
+            if(hab.tipo === 'Sencilla') {
+                document.getElementById('form-precio-select').value = [330, 440, 600].includes(hab.costo) ? hab.costo : 330;
+            } else {
+                document.getElementById('form-precio-input').value = hab.costo || 450;
+            }
+
+            document.getElementById('form-fecha-inicio').value = hab.fechaEntrada || hoyIsoStr;
+            document.getElementById('form-hora-entrada').value = hab.horaEntrada || new Date().toTimeString().slice(0,5);
+            
+            if(!hab.fechaSalida) {
+                let mañana = new Date(); mañana.setDate(mañana.getDate() + 1);
+                document.getElementById('form-fecha-salida').value = mañana.toISOString().split('T')[0];
+            } else {
+                document.getElementById('form-fecha-salida').value = hab.fechaSalida;
+            }
+
+            document.getElementById('form-estado').dispatchEvent(new Event('change'));
+        };
+
+        window.limpiarSeleccionMenu = function() {
+            document.querySelectorAll('.hab-mini-card').forEach(c => c.classList.remove('seleccionada'));
+            document.getElementById('form-alimentador').style.display = 'none';
+            document.getElementById('indicador-vacio').style.display = 'block';
+            document.getElementById('form-ine').value = '';
+            document.getElementById('menu-img-preview').style.display = 'none';
+            base64IneCargado = "";
+        };
+
+        window.guardarDatosMenu = function() {
+            const num = parseInt(document.getElementById('form-numero').value);
+            const idx = habitaciones.findIndex(h => h.numero === num);
+            const nuevoEst = document.getElementById('form-estado').value;
+
+            let habActualizada = {...habitaciones[idx]};
+            habActualizada.estado = nuevoEst;
+
+            let bitacoraLog = { fechaRegistro: hoyIsoStr, remision: "", numeroHab: habActualizada.numero, tipo: habActualizada.tipo, detalle: "", monto: 0 };
+
+            if (nuevoEst === 'ocupado') {
+                let costoFijado = habActualizada.tipo === 'Sencilla' ? parseFloat(document.getElementById('form-precio-select').value) : parseFloat(document.getElementById('form-precio-input').value) || 0;
+                habActualizada.costo = costoFijado;
+                habActualizada.huesped = document.getElementById('form-nombre').value || "Huésped General";
+                habActualizada.fechaEntrada = document.getElementById('form-fecha-inicio').value;
+                habActualizada.horaEntrada = document.getElementById('form-hora-entrada').value;
+                habActualizada.fechaSalida = document.getElementById('form-fecha-salida').value;
+                habActualizada.cargosExtras = parseFloat(document.getElementById('form-cargos').value) || 0;
+                habActualizada.remision = document.getElementById('form-remision').value || "S/N";
+                habActualizada.ine = base64IneCargado;
+                habActualizada.usoDetalle = '';
+
+                const de = new Date(habActualizada.fechaEntrada + 'T00:00:00');
+                const hasta = new Date(habActualizada.fechaSalida + 'T00:00:00');
+                let n = Math.ceil((hasta - de) / (1000 * 60 * 60 * 24)) || 1;
+
+                habActualizada.totalPagar = (costoFijado * n) + habActualizada.cargosExtras;
+                bitacoraLog.remision = habActualizada.remision;
+                bitacoraLog.detalle = `${habActualizada.huesped} (${n} Noches)`;
+                bitacoraLog.monto = habActualizada.totalPagar;
+            } 
+            else if (nuevoEst === 'otro') {
+                habActualizada.costo = 0; habActualizada.totalPagar = 0; habActualizada.cargosExtras = 0;
+                habActualizada.fechaEntrada = ''; habActualizada.horaEntrada = ''; habActualizada.fechaSalida = '';
+                habActualizada.remision = ''; habActualizada.huesped = '';
+                habActualizada.ine = base64IneCargado;
+                
+                const razonUso = document.getElementById('form-uso-detalle').value || "Uso Alterno";
+                habActualizada.usoDetalle = razonUso;
+                
+                bitacoraLog.detalle = `Uso alterno: ${razonUso}`;
+                bitacoraLog.monto = 0;
+            } 
+            else {
+                habActualizada.huesped = ''; habActualizada.totalPagar = 0; habActualizada.remision = ''; habActualizada.usoDetalle = ''; habActualizada.ine = '';
+                bitacoraLog.detalle = nuevoEst === 'libre' ? "Liberada" : "Limpieza";
+            }
+
+            // GUARDADO DIRECTO EN LA NUBE (Sincroniza al instante)
+            db.ref('habitaciones/' + idx).set(habActualizada);
+            db.ref('diario').push(bitacoraLog);
+
+            limpiarSeleccionMenu();
+        };
+
+        window.ejecutarImpresionTicket = function() {
+            const num = parseInt(document.getElementById('form-numero').value);
+            if (!num) return;
+            const hab = habitaciones.find(h => h.numero === num);
+
+            const fInicio = document.getElementById('form-fecha-inicio').value;
+            const fSalida = document.getElementById('form-fecha-salida').value;
+            const horaEnt = document.getElementById('form-hora-entrada').value;
+            const cargos = parseFloat(document.getElementById('form-cargos').value) || 0;
+            const total = document.getElementById('lbl-total-calculado').textContent;
+            const noches = document.getElementById('lbl-noches').textContent;
+            const folio = document.getElementById('form-remision').value || "S/N";
+            const nombreHuesped = document.getElementById('form-nombre').value || "Huésped General";
+
+            let precioBase = hab.tipo === 'Sencilla' ? document.getElementById('form-precio-select').value : document.getElementById('form-precio-input').value;
+
+            const areaTicket = document.getElementById('ticket-impresion-area');
+            areaTicket.innerHTML = `
+                <div class="ticket-centrado">
+                    <span style="font-weight:bold; font-size: 14px;">HOSTAL DOÑA AURORA</span><br>
+                    <span>¡Bienvenidos!</span><br>
+                    <div class="ticket-linea"></div>
+                    <span>** COMPROBANTE DE RENTA **</span><br>
+                </div>
+                <br>
+                <span><strong>Folio:</strong> ${folio}</span><br>
+                <span><strong>Habitación:</strong> ${num} (${hab.tipo})</span><br>
+                <span><strong>Huésped:</strong> ${nombreHuesped}</span><br>
+                <div class="ticket-linea"></div>
+                <span><strong>Entrada:</strong> ${fInicio} - ${horaEnt} hrs</span><br>
+                <span><strong>Salida:</strong> ${fSalida} (12:00 PM)</span><br>
+                <span><strong>Estancia:</strong> ${noches} Noche(s)</span><br>
+                <div class="ticket-linea"></div>
+                <span>Costo x Noche: $${precioBase}</span><br>
+                <span>Cargos Extras: $${cargos}</span><br>
+                <div class="ticket-totales">TOTAL A PAGAR: $${total}</div>
+                <br><br>
+                <div class="ticket-centrado">
+                    <span>Gracias por su preferencia.</span>
+                </div>
+            `;
+            window.print();
+        };
+
+        function renderizarLibroDiario() {
+            const tbody = document.getElementById('diario-tabla-body'); tbody.innerHTML = '';
+            const filtrados = diarioReservas.filter(r => r.fechaRegistro === document.getElementById('diario-filtro-fecha').value);
+            if(filtrados.length===0){
+                tbody.innerHTML='<tr><td colspan="4" style="text-align:center; color:#999;">Sin movimientos</td></tr>'; return;
+            }
+            filtrados.reverse().forEach(r => { // Muestra los movimientos más recientes primero
+                tbody.innerHTML += `<tr><td>${r.remision||'-'}</td><td><strong>${r.numeroHab}</strong></td><td>${r.detalle}</td><td style="color:${r.monto > 0 ? 'green':'#555'}; font-weight:bold;">$${r.monto}</td></tr>`;
+            });
+        }
+
+        document.getElementById('diario-filtro-fecha').addEventListener('change', renderizarLibroDiario);
+    </script>
+</body>
+</html>
